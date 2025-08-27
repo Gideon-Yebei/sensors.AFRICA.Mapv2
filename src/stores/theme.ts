@@ -95,6 +95,7 @@ export const useThemeStore = defineStore('theme', () => {
 
 	// Watch for theme changes
 	watch(appliedTheme, (newTheme) => {
+		console.log('Applied theme changed to:', newTheme)
 		applyTheme(newTheme)
 	})
 

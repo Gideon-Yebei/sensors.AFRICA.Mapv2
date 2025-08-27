@@ -46,16 +46,34 @@ export function useMap() {
     try {
       if (theme === 'dark') {
         // Use CartoDB Dark Matter tiles (free, no API key required)
-        return new OSM({
+        const darkSource = new OSM({
           ...sourceConfig,
           url: 'https://cartodb-basemaps-{a-d}.global.ssl.fastly.net/dark_all/{z}/{x}/{y}.png'
         })
+        console.log('Selected dark theme tiles:', darkSource.getUrls()?.[0])
+
+        // Add error handling for tile loading
+        darkSource.on('tileloaderror', () => {
+          console.warn('Dark tiles failed to load, falling back to default OSM')
+          darkSource.setUrl('https://{a-c}.tile.openstreetmap.org/{z}/{x}/{y}.png')
+        })
+
+        return darkSource
       }
       // Use CartoDB Positron tiles for light theme (clean, modern style)
-      return new OSM({
+      const lightSource = new OSM({
         ...sourceConfig,
         url: 'https://cartodb-basemaps-{a-d}.global.ssl.fastly.net/light_all/{z}/{x}/{y}.png'
       })
+      console.log('Selected light theme tiles:', lightSource.getUrls()?.[0])
+
+      // Add error handling for tile loading
+      lightSource.on('tileloaderror', () => {
+        console.warn('Light tiles failed to load, falling back to default OSM')
+        lightSource.setUrl('https://{a-c}.tile.openstreetmap.org/{z}/{x}/{y}.png')
+      })
+
+      return lightSource
     } catch (error) {
       console.warn('Failed to load CartoDB tiles, falling back to OpenStreetMap:', error)
       // Fallback to default OpenStreetMap tiles
@@ -265,13 +283,20 @@ export function useMap() {
 
   // Update map theme
   const updateMapTheme = () => {
-    if (!map.value) return
+    if (!map.value) {
+      console.warn('Map not initialized, cannot update theme')
+      return
+    }
 
     const layers = map.value.getLayers().getArray()
     const tileLayer = layers[0] as TileLayer<OSM>
 
     if (tileLayer) {
-      tileLayer.setSource(getTileSource(themeStore.appliedTheme))
+      const newSource = getTileSource(themeStore.appliedTheme)
+      console.log('Updating map theme to:', themeStore.appliedTheme, 'with source URL:', newSource.getUrls()?.[0])
+      tileLayer.setSource(newSource)
+    } else {
+      console.warn('Tile layer not found, cannot update theme')
     }
   }
 

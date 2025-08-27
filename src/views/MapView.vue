@@ -138,7 +138,7 @@
   const lastUpdate = computed(() => sensorsStore.lastUpdate)
 
   // Use the OpenLayers composable
-  const { mapContainer, initializeMap, updateSensorMarkers, fitToView, resetView } = useMap()
+  const { mapContainer, initializeMap, updateSensorMarkers, fitToView, resetView, updateMapTheme } = useMap()
 
   // Theme-related computed properties
   const currentIcon = computed(() => themeStore.getThemeIcon(themeStore.theme))
@@ -319,6 +319,12 @@
     handleSensorTypeChange()
   })
 
+  // Watch for theme changes and update map tiles
+  watch(() => themeStore.appliedTheme, () => {
+    console.log('Theme changed to:', themeStore.appliedTheme)
+    updateMapTheme()
+  })
+
   // Initialize on mount
   import { onMounted, onUnmounted } from 'vue'
 
@@ -327,6 +333,9 @@
     initializeMap()
     await fetchSensorData()
     fitToView()
+
+    // Ensure map theme is applied after initialization
+    updateMapTheme()
 
     // Setup real-time updates
     const cleanupRealtime = setupRealTimeUpdates()

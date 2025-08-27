@@ -10,6 +10,7 @@ import { Feature } from 'ol'
 import { Point } from 'ol/geom'
 import { Style, Fill, Stroke, Circle } from 'ol/style'
 import { Overlay } from 'ol'
+import { Attribution } from 'ol/control'
 import { useSensorsStore } from '@/stores/sensors'
 import { useThemeStore } from '@/stores/theme'
 import { getSensorColor } from '@/utils/config'
@@ -30,16 +31,15 @@ export function useMap() {
 
   // Map configuration
   const mapConfig = {
-    center: [-4.46, 19.54],
-    zoom: 4,
-    minZoom: 2,
+    center: [0, 20], // Centered on equator for better global view
+    zoom: 2.5, // More zoomed out for viewport-filling view
+    minZoom: 1.5,
     maxZoom: 16,
   }
 
   // Get theme-aware tile source with fallback
   const getTileSource = (theme: 'light' | 'dark') => {
     const sourceConfig = {
-      attributions: 'Map tiles by <a href="https://carto.com/">CartoDB</a>, Data by <a href="https://openstreetmap.org">OpenStreetMap</a> contributors',
       crossOrigin: 'anonymous' as const
     }
 
@@ -157,11 +157,37 @@ export function useMap() {
       source: getTileSource(themeStore.appliedTheme)
     })
 
-    // Create map
+    // Set attribution on the tile layer source
+    tileLayer.getSource()?.setAttributions([
+      'Map tiles by <a href="https://carto.com/" target="_blank" style="color: #007cba;">CartoDB</a>, Data by <a href="https://openstreetmap.org" target="_blank" style="color: #007cba;">OpenStreetMap</a> contributors'
+    ])
+
+    // Create attribution control with forced positioning
+    const attributionControl = new Attribution({
+      className: 'ol-attribution ol-control ol-uncollapsible',
+      collapsible: false,
+      collapsed: false,
+      tipLabel: 'Map Attribution'
+    })
+
+    // Force positioning after map creation
+    setTimeout(() => {
+      const attributionElement = document.querySelector('.ol-attribution.ol-control.ol-uncollapsible') as HTMLElement
+      if (attributionElement) {
+        attributionElement.style.position = 'absolute'
+        attributionElement.style.bottom = '8px'
+        attributionElement.style.left = '50%'
+        attributionElement.style.transform = 'translateX(-50%)'
+        attributionElement.style.zIndex = '1000'
+      }
+    }, 100)
+
+    // Create map with custom controls
     map.value = new Map({
       target: mapContainer.value,
       layers: [tileLayer, vectorLayer.value],
       overlays: [hoverTooltipOverlay.value],
+      controls: [attributionControl],
       view: new View({
         center: fromLonLat(mapConfig.center),
         zoom: mapConfig.zoom,
@@ -194,10 +220,12 @@ export function useMap() {
       }
     })
 
-    // Handle map resize
+    // Handle map resize to maintain proper viewport filling
     const handleResize = () => {
       if (map.value) {
         map.value.updateSize()
+        // Re-fit view after resize to maintain proper zoom
+        setTimeout(() => fitToView(), 100)
       }
     }
 
@@ -237,15 +265,23 @@ export function useMap() {
     }
   }
 
-  // Fit map to view
+  // Fit map to view - provide a zoomed-out world view that fills the viewport
   const fitToView = () => {
     if (!map.value) return
 
     const view = map.value.getView()
-    view.fit(fromLonLat([-20, -40, 60, 40]), {
-      padding: [20, 20, 20, 20],
-      maxZoom: 8
+
+    // Animate to a nice world view that fills the viewport
+    view.animate({
+      center: fromLonLat([0, 20]), // Center on equator for good global coverage
+      zoom: 2.2, // Good zoom level for world view that fills viewport
+      duration: 1000 // Smooth animation over 1 second
     })
+  }
+
+  // Reset view to initial zoomed-out state
+  const resetView = () => {
+    fitToView()
   }
 
   // Watch for sensor data changes
@@ -266,6 +302,7 @@ export function useMap() {
     updateSensorMarkers,
     updateMapTheme,
     fitToView,
+    resetView,
     hideHoverTooltip
   }
 }

@@ -86,10 +86,70 @@
   color: hsl(var(--accent-foreground)) !important;
 }
 
-.ol-attribution {
+/* Force attribution to bottom center with highest specificity */
+.ol-viewport .ol-attribution.ol-control.ol-uncollapsible,
+.ol-attribution.ol-control.ol-uncollapsible {
+  position: absolute !important;
+  bottom: 8px !important;
+  left: 50% !important;
+  right: auto !important;
+  top: auto !important;
+  transform: translateX(-50%) !important;
+  z-index: 1000 !important;
   background-color: hsl(var(--card) / 0.8) !important;
   backdrop-filter: blur(4px) !important;
   font-size: 10px !important;
+  text-align: center !important;
+  max-width: 300px !important;
+  border-radius: 4px !important;
+  padding: 4px 8px !important;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1) !important;
+  margin: 0 !important;
+}
+
+.ol-attribution.ol-collapsed {
+  background-color: hsl(var(--card) / 0.6) !important;
+}
+
+.ol-attribution button {
+  color: hsl(var(--muted-foreground)) !important;
+  font-size: 12px !important;
+  width: 20px !important;
+  height: 20px !important;
+  line-height: 20px !important;
+  border-radius: 4px !important;
+}
+
+.ol-attribution.ol-collapsed button::before {
+  content: "i" !important;
+}
+
+.ol-attribution:not(.ol-collapsed) {
+  padding: 4px 8px !important;
+}
+
+.ol-attribution ul {
+  margin: 0 !important;
+  padding: 0 !important;
+  list-style: none !important;
+  display: flex !important;
+  flex-wrap: wrap !important;
+  gap: 4px !important;
+}
+
+.ol-attribution li {
+  margin: 0 !important;
+  padding: 0 !important;
+  white-space: nowrap !important;
+}
+
+.ol-attribution a {
+  color: hsl(var(--primary)) !important;
+  text-decoration: none !important;
+}
+
+.ol-attribution a:hover {
+  text-decoration: underline !important;
 }
 
 /* Dark mode adjustments for OpenLayers */

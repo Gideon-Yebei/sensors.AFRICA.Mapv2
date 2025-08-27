@@ -49,7 +49,19 @@
     </div>
 
     <!-- Theme Toggle - Top Right -->
-    <div class="fixed top-4 right-4 z-50">
+    <div class="fixed top-4 right-4 z-50 flex items-center space-x-3">
+      <!-- Reset View Button -->
+      <div class="relative group">
+        <button @click="resetView"
+          class="group relative flex items-center justify-center w-14 h-14 rounded-xl shadow-xl transition-all duration-300 hover:scale-110 focus:outline-none focus:ring-4 focus:ring-ring/20 active:scale-95"
+          :class="'bg-card/95 backdrop-blur-md border border-border hover:bg-card hover:shadow-2xl'">
+          <span class="text-2xl transition-all duration-300 group-hover:scale-110 group-active:scale-95">
+            🗺️
+          </span>
+        </button>
+      </div>
+
+      <!-- Theme Toggle Button -->
       <div class="relative group">
         <!-- Tooltip -->
         <div v-if="showTooltip"
@@ -126,7 +138,7 @@
   const lastUpdate = computed(() => sensorsStore.lastUpdate)
 
   // Use the OpenLayers composable
-  const { mapContainer, initializeMap, updateSensorMarkers, fitToView } = useMap()
+  const { mapContainer, initializeMap, updateSensorMarkers, fitToView, resetView } = useMap()
 
   // Theme-related computed properties
   const currentIcon = computed(() => themeStore.getThemeIcon(themeStore.theme))

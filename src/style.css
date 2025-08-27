@@ -121,7 +121,7 @@
 }
 
 .ol-attribution.ol-collapsed button::before {
-  content: "i" !important;
+  content: "" !important;
 }
 
 .ol-attribution:not(.ol-collapsed) {

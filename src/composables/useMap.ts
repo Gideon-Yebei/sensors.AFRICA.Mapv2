@@ -170,15 +170,25 @@ export function useMap() {
       tipLabel: 'Map Attribution'
     })
 
-    // Force positioning after map creation
+    // Remove any collapse button and force positioning after map creation
     setTimeout(() => {
       const attributionElement = document.querySelector('.ol-attribution.ol-control.ol-uncollapsible') as HTMLElement
       if (attributionElement) {
+        // Remove any collapse button
+        const button = attributionElement.querySelector('button')
+        if (button) {
+          button.style.display = 'none'
+        }
+
+        // Force positioning
         attributionElement.style.position = 'absolute'
         attributionElement.style.bottom = '8px'
         attributionElement.style.left = '50%'
         attributionElement.style.transform = 'translateX(-50%)'
         attributionElement.style.zIndex = '1000'
+
+        // Ensure it's not collapsed
+        attributionElement.classList.remove('ol-collapsed')
       }
     }, 100)
 

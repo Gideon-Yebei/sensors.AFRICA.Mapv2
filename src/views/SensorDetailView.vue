@@ -53,10 +53,15 @@
                 </div>
               </div>
             </div>
-            <div class="text-right">
+            <div class="text-right space-y-2">
               <div class="inline-flex items-center px-3 py-1 rounded-full text-sm font-medium"
                 :class="sensor.indoor ? 'bg-blue-100 text-blue-800 dark:bg-blue-900/20 dark:text-blue-300' : 'bg-green-100 text-green-800 dark:bg-green-900/20 dark:text-green-300'">
                 {{ sensor.indoor ? '🏠 Indoor' : '🌳 Outdoor' }}
+              </div>
+              <!-- Real-time update indicator -->
+              <div v-if="isRefreshing" class="flex items-center space-x-1 text-xs text-muted-foreground">
+                <div class="w-2 h-2 bg-blue-500 rounded-full animate-pulse"></div>
+                <span>Updating...</span>
               </div>
             </div>
           </div>
@@ -244,7 +249,7 @@
 </template>
 
 <script setup lang="ts">
-  import { ref, computed, onMounted } from 'vue'
+  import { ref, computed, onMounted, watch } from 'vue'
   import { useRoute, useRouter } from 'vue-router'
   import { useSensorsStore } from '@/stores/sensors'
   import type { SensorPoint } from '@/types/sensor'
@@ -256,6 +261,7 @@
 
   const sensor = ref<SensorPoint | null>(null)
   const iframeLoading = ref(true)
+  const isRefreshing = computed(() => sensorsStore.isRefreshing)
 
   const sensorId = computed(() => {
     const id = route.params.id
@@ -328,4 +334,25 @@
       sensor.value = sensorsStore.getSensorById(sensorId.value) || null
     }
   })
+
+  // Watch for sensor data changes in the store
+  watch(() => sensorsStore.sensors, (newSensors) => {
+    if (sensorId.value !== null) {
+      const updatedSensor = newSensors.find(s => s.id === sensorId.value)
+      if (updatedSensor && sensor.value) {
+        // Check if data actually changed
+        const hasDataChanged = JSON.stringify(sensor.value.data) !== JSON.stringify(updatedSensor.data)
+        if (hasDataChanged) {
+          sensor.value = { ...updatedSensor }
+          console.log(`Sensor ${sensorId.value} data updated`)
+
+          // Refresh Grafana charts by updating the URLs
+          iframeLoading.value = true
+          setTimeout(() => {
+            iframeLoading.value = false
+          }, 1000)
+        }
+      }
+    }
+  }, { deep: true })
 </script>

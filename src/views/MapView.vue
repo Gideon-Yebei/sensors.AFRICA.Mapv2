@@ -31,8 +31,19 @@
       class="fixed top-4 left-1/2 transform -translate-x-1/2 z-50 animate-in slide-in-from-top duration-300">
       <div class="bg-card/95 backdrop-blur-md border border-border rounded-lg px-3 py-2 shadow-xl">
         <div class="flex items-center space-x-2">
-          <div class="w-2 h-2 bg-green-500 rounded-full animate-pulse"></div>
-          <span class="text-sm text-muted-foreground">Updated: {{ lastUpdate }}</span>
+          <button @click="manualRefresh" class="p-1 rounded-md hover:bg-accent transition-colors"
+            :disabled="isRefreshing" title="Refresh data">
+            <svg class="w-3 h-3" :class="{ 'animate-spin': isRefreshing }" fill="none" stroke="currentColor"
+              viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+            </svg>
+          </button>
+          <div v-if="isRefreshing" class="w-2 h-2 bg-blue-500 rounded-full animate-pulse"></div>
+          <div v-else class="w-2 h-2 bg-green-500 rounded-full"></div>
+          <span class="text-sm text-muted-foreground">
+            {{ isRefreshing ? 'Updating...' : `Updated: ${lastUpdate}` }}
+          </span>
         </div>
       </div>
     </div>
@@ -101,7 +112,7 @@
   import { ref, computed, watch } from 'vue'
   import { useSensorsStore } from '@/stores/sensors'
   import { useThemeStore } from '@/stores/theme'
-  import { sensorsAfricaAPI } from '@/services/api'
+  import { sensorsAfricaAPI, RealTimeDataService } from '@/services/api'
   import { useMap } from '@/composables/useMap'
   import type { SensorType } from '@/types/sensor'
 
@@ -109,9 +120,10 @@
   const themeStore = useThemeStore()
 
   const loading = ref(false)
-  const lastUpdate = ref('')
   const selectedSensorType = ref<SensorType>('PM10')
   const showTooltip = ref(false)
+  const isRefreshing = computed(() => sensorsStore.isRefreshing)
+  const lastUpdate = computed(() => sensorsStore.lastUpdate)
 
   // Use the OpenLayers composable
   const { mapContainer, initializeMap, updateSensorMarkers, fitToView } = useMap()
@@ -143,6 +155,17 @@
   const handleSensorTypeChange = () => {
     sensorsStore.setSelectedSensorType(selectedSensorType.value)
     updateSensorMarkers(selectedSensorType.value)
+  }
+
+  // Manual refresh function
+  const manualRefresh = async () => {
+    if (isRefreshing.value) return
+
+    try {
+      await fetchSensorData()
+    } catch (error) {
+      console.error('Manual refresh failed:', error)
+    }
   }
 
   // Theme toggle functionality
@@ -196,7 +219,7 @@
 
       if (timestamps.length > 0) {
         const date = new Date(timestamps[0])
-        lastUpdate.value = date.toLocaleTimeString()
+        sensorsStore.setLastUpdate(date.toLocaleTimeString())
       }
 
       updateSensorMarkers(selectedSensorType.value)
@@ -204,6 +227,50 @@
       console.error('Error fetching sensor data:', error)
     } finally {
       loading.value = false
+    }
+  }
+
+  // Setup real-time data updates
+  const setupRealTimeUpdates = () => {
+    const baseUrl = import.meta.env.VITE_APP_API_BASE_URL
+    if (!baseUrl) {
+      console.error('VITE_APP_API_BASE_URL is not defined, skipping real-time updates')
+      return
+    }
+
+    // Create real-time service with store integration
+    const realTimeService = new RealTimeDataService(
+      sensorsAfricaAPI,
+      baseUrl,
+      () => sensorsStore.setRefreshing(true), // onRefreshStart
+      () => sensorsStore.setRefreshing(false) // onRefreshEnd
+    )
+
+    // Subscribe to data updates
+    const unsubscribe = realTimeService.subscribe((updatedSensors) => {
+      const hasChanges = sensorsStore.updateSensors(updatedSensors)
+
+      if (hasChanges) {
+        // Update last update time
+        sensorsStore.setLastUpdate(new Date().toLocaleTimeString())
+
+        // Update map markers with new data
+        updateSensorMarkers(selectedSensorType.value)
+
+        console.log(`Updated ${updatedSensors.length} sensors`)
+      }
+    })
+
+    // Start real-time updates (30 second interval)
+    realTimeService.start(sensorsStore.refreshIntervalMs)
+
+    // Store service reference for cleanup
+    const serviceRef = { stop: () => realTimeService.stop() }
+      ; (window as Window & { realTimeService?: typeof serviceRef }).realTimeService = serviceRef
+
+    return () => {
+      unsubscribe()
+      realTimeService.stop()
     }
   }
 
@@ -241,12 +308,20 @@
   })
 
   // Initialize on mount
-  import { onMounted } from 'vue'
+  import { onMounted, onUnmounted } from 'vue'
 
   onMounted(async () => {
     themeStore.initializeTheme()
     initializeMap()
     await fetchSensorData()
     fitToView()
+
+    // Setup real-time updates
+    const cleanupRealtime = setupRealTimeUpdates()
+
+    // Cleanup on unmount
+    onUnmounted(() => {
+      if (cleanupRealtime) cleanupRealtime()
+    })
   })
 </script>

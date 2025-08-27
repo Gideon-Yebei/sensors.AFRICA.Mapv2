@@ -248,9 +248,16 @@ export function useMap() {
     })
   }
 
-  // Watch for theme changes
-  watch(() => themeStore.appliedTheme, () => {
-    updateMapTheme()
+  // Watch for sensor data changes
+  watch(() => sensorsStore.sensors, (newSensors) => {
+    if (newSensors.length > 0) {
+      updateSensorMarkers(sensorsStore.selectedSensorType)
+    }
+  }, { deep: true })
+
+  // Watch for selected sensor type changes
+  watch(() => sensorsStore.selectedSensorType, (newType) => {
+    updateSensorMarkers(newType)
   })
 
   return {

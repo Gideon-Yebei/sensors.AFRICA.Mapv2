@@ -254,4 +254,176 @@ export class SensorsAfricaAPI {
   }
 }
 
+// Real-time data service
+export class RealTimeDataService {
+  private refreshCallbacks: ((sensors: SensorPoint[]) => void)[] = []
+  private isRunning = false
+  private refreshInterval: number | null = null
+  private lastFetchTime = 0
+  private retryCount = 0
+  private maxRetries = 3
+  private baseDelay = 30000 // 30 seconds
+
+  constructor(
+    private api: SensorsAfricaAPI,
+    private baseUrl: string,
+    private onRefreshStart?: () => void,
+    private onRefreshEnd?: () => void
+  ) { }
+
+  // Subscribe to data updates
+  subscribe(callback: (sensors: SensorPoint[]) => void): () => void {
+    this.refreshCallbacks.push(callback)
+    return () => {
+      const index = this.refreshCallbacks.indexOf(callback)
+      if (index > -1) {
+        this.refreshCallbacks.splice(index, 1)
+      }
+    }
+  }
+
+  // Start real-time updates
+  start(intervalMs: number = 30000): void {
+    if (this.isRunning) return
+
+    this.isRunning = true
+    console.log(`Starting real-time data updates every ${intervalMs}ms`)
+
+    const runUpdate = async () => {
+      try {
+        if (this.onRefreshStart) this.onRefreshStart()
+        await this.fetchAndUpdate()
+        this.retryCount = 0 // Reset retry count on success
+      } catch (error) {
+        console.error('Real-time update failed:', error)
+        this.retryCount++
+
+        if (this.retryCount >= this.maxRetries) {
+          console.warn(`Max retries (${this.maxRetries}) reached, stopping real-time updates`)
+          this.stop()
+          return
+        }
+
+        // Exponential backoff for retries
+        const delay = this.baseDelay * Math.pow(2, this.retryCount - 1)
+        console.log(`Retrying in ${delay}ms...`)
+        setTimeout(runUpdate, delay)
+        return
+      } finally {
+        if (this.onRefreshEnd) this.onRefreshEnd()
+      }
+
+      // Schedule next update if still running
+      if (this.isRunning) {
+        this.refreshInterval = window.setTimeout(runUpdate, intervalMs)
+      }
+    }
+
+    // Start immediately
+    runUpdate()
+  }
+
+  // Stop real-time updates
+  stop(): void {
+    this.isRunning = false
+    if (this.refreshInterval) {
+      clearTimeout(this.refreshInterval)
+      this.refreshInterval = null
+    }
+    console.log('Stopped real-time data updates')
+  }
+
+  // Manual refresh
+  async refresh(): Promise<SensorPoint[]> {
+    try {
+      if (this.onRefreshStart) this.onRefreshStart()
+      return await this.fetchAndUpdate()
+    } finally {
+      if (this.onRefreshEnd) this.onRefreshEnd()
+    }
+  }
+
+  // Check if service is running
+  isActive(): boolean {
+    return this.isRunning
+  }
+
+  // Get time since last update
+  getTimeSinceLastUpdate(): number {
+    return Date.now() - this.lastFetchTime
+  }
+
+  private async fetchAndUpdate(): Promise<SensorPoint[]> {
+    const endpoint = `${this.baseUrl}/v2/nodes/list-nodes/?format=json`
+
+    // Fetch all data types
+    const [pmResult, aqiResult, thpResult] = await Promise.allSettled([
+      this.api.getData(endpoint, 1), // PM data
+      this.api.getData(endpoint, 2), // AQI data
+      this.api.getData(endpoint, 3), // THP data
+    ])
+
+    const allSensors: SensorPoint[] = []
+
+    // Process PM data
+    if (pmResult.status === 'fulfilled') {
+      allSensors.push(...pmResult.value.cells)
+    } else {
+      console.warn('Failed to fetch PM data:', pmResult.reason)
+    }
+
+    // Process AQI data
+    if (aqiResult.status === 'fulfilled') {
+      allSensors.push(...aqiResult.value.cells)
+    } else {
+      console.warn('Failed to fetch AQI data:', aqiResult.reason)
+    }
+
+    // Process THP data
+    if (thpResult.status === 'fulfilled') {
+      allSensors.push(...thpResult.value.cells)
+    } else {
+      console.warn('Failed to fetch THP data:', thpResult.reason)
+    }
+
+    // Combine and deduplicate sensors
+    const uniqueSensors = this.mergeSensorData(allSensors)
+    this.lastFetchTime = Date.now()
+
+    // Notify subscribers
+    this.refreshCallbacks.forEach(callback => {
+      try {
+        callback(uniqueSensors)
+      } catch (error) {
+        console.error('Error in refresh callback:', error)
+      }
+    })
+
+    return uniqueSensors
+  }
+
+  private mergeSensorData(sensors: SensorPoint[]): SensorPoint[] {
+    const sensorMap = new Map<number, SensorPoint>()
+
+    sensors.forEach(sensor => {
+      const existing = sensorMap.get(sensor.id)
+      if (existing) {
+        // Merge data from multiple sources
+        sensorMap.set(sensor.id, {
+          ...existing,
+          ...sensor,
+          data: {
+            ...existing.data,
+            ...sensor.data
+          }
+        })
+      } else {
+        sensorMap.set(sensor.id, sensor)
+      }
+    })
+
+    return Array.from(sensorMap.values())
+  }
+}
+
 export const sensorsAfricaAPI = new SensorsAfricaAPI()

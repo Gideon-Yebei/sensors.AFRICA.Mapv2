@@ -1,4 +1,4 @@
-import { ref, watch, onUnmounted } from 'vue'
+import { ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { Map, View } from 'ol'
 import TileLayer from 'ol/layer/Tile'
@@ -19,8 +19,8 @@ import { MapStyleUtils } from '@/utils/mapStyleUtils'
 import type { SensorPoint } from '@/types/sensor'
 import type { SensorType } from '@/types/sensor'
 
-// Map style types - only keep satellite, streets, and terrain
-export type MapStyle = 'satellite' | 'streets' | 'terrain'
+// Map style types - simplified to two options
+export type MapStyle = 'street' | 'satellite'
 
 export function useMap() {
   const router = useRouter()
@@ -49,6 +49,15 @@ export function useMap() {
   // ===========================================
   // This function provides different map styles for the base layer.
   // Each style includes its own tile source and attribution.
+  //
+  // Environment Variables Used:
+  // - VITE_APP_MAPTILER_KEY: For MapTiler premium tiles
+  // - VITE_APP_MAPBOX_TOKEN: For Mapbox satellite tiles
+  // - VITE_APP_USE_MAPBOX: Set to 'true' to use Mapbox instead of Esri
+  //
+  // Fallback Behavior:
+  // - Missing API keys fall back to free providers (OSM, Esri, CartoDB)
+  // - Network errors automatically fall back to OpenStreetMap
   // ===========================================
   const getTileSource = (style: MapStyle) => {
     const sourceConfig = {
@@ -59,13 +68,23 @@ export function useMap() {
     try {
       switch (style) {
         case 'satellite':
-          // Esri World Imagery - High-quality satellite imagery
+          // Esri World Imagery - High-quality satellite imagery (default)
+          // Alternative: Mapbox Satellite if token is available
+          const mapboxToken = import.meta.env.VITE_APP_MAPBOX_TOKEN
+          const useMapbox = mapboxToken && import.meta.env.VITE_APP_USE_MAPBOX === 'true'
+
           const satelliteSource = new XYZ({
             ...sourceConfig,
-            url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
-            attributions: [
-              'Tiles &copy; <a href="https://www.arcgis.com/" target="_blank">Esri</a> &mdash; Source: Esri, i-cubed, USDA, USGS, AEX, GeoEye, Getmapping, Aerogrid, IGN, IGP, UPR-EGP, and the GIS User Community'
-            ]
+            url: useMapbox
+              ? `https://api.mapbox.com/v4/mapbox.satellite/{z}/{x}/{y}@2x.png?access_token=${mapboxToken}`
+              : 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+            attributions: useMapbox
+              ? [
+                '© <a href="https://www.mapbox.com/about/maps/" target="_blank">Mapbox</a> © <a href="http://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap</a> <strong><a href="https://www.mapbox.com/map-feedback/" target="_blank">Improve this map</a></strong>'
+              ]
+              : [
+                'Tiles &copy; <a href="https://www.arcgis.com/" target="_blank">Esri</a> &mdash; Source: Esri, i-cubed, USDA, USGS, AEX, GeoEye, Getmapping, Aerogrid, IGN, IGP, UPR-EGP, and the GIS User Community'
+              ]
           })
 
           satelliteSource.on('tileloaderror', () => {
@@ -73,38 +92,59 @@ export function useMap() {
             satelliteSource.setUrl('https://{a-c}.tile.openstreetmap.org/{z}/{x}/{y}.png')
           })
 
-          console.log('Using Esri World Imagery (Satellite)')
+          console.log(`Using ${useMapbox ? 'Mapbox Satellite' : 'Esri World Imagery'} (Satellite)`)
           return satelliteSource
 
-        case 'streets':
-          // OpenStreetMap - Classic street map style
-          const streetsSource = new OSM({
-            ...sourceConfig,
-            attributions: [
-              '© <a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap</a> contributors'
-            ]
+        case 'street':
+          // Street map that adapts to theme
+          const mapTilerKey = import.meta.env.VITE_APP_MAPTILER_KEY
+          const isDark = themeStore.appliedTheme === 'dark'
+
+          let streetSource: XYZ
+
+          if (mapTilerKey) {
+            // Use MapTiler if key is available
+            const mapTilerStyle = isDark ? 'streets-v2-dark' : 'streets-v2-light'
+            streetSource = new XYZ({
+              ...sourceConfig,
+              url: `https://api.maptiler.com/maps/${mapTilerStyle}/{z}/{x}/{y}.png?key=${mapTilerKey}`,
+              attributions: [
+                '© <a href="https://www.maptiler.com/" target="_blank">MapTiler</a> &mdash; © <a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap</a> contributors'
+              ]
+            })
+            console.log(`Using MapTiler ${mapTilerStyle} (Street)`)
+          } else {
+            // Fallback to free providers based on theme
+            if (isDark) {
+              streetSource = new XYZ({
+                ...sourceConfig,
+                url: 'https://{a-d}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png',
+                attributions: [
+                  '© <a href="https://carto.com/" target="_blank">CARTO</a> &mdash; © <a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap</a> contributors'
+                ]
+              })
+              console.log('Using CartoDB Dark (Street)')
+            } else {
+              streetSource = new OSM({
+                ...sourceConfig,
+                attributions: [
+                  '© <a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap</a> contributors'
+                ]
+              })
+              console.log('Using OpenStreetMap (Street)')
+            }
+          }
+
+          streetSource.on('tileloaderror', () => {
+            console.warn('Street tiles failed to load, falling back to OpenStreetMap')
+            // Create a new OSM source as fallback
+            const fallbackSource = new OSM({
+              crossOrigin: 'anonymous'
+            })
+            streetSource.setUrl(fallbackSource.getUrls()?.[0] || 'https://{a-c}.tile.openstreetmap.org/{z}/{x}/{y}.png')
           })
 
-          console.log('Using OpenStreetMap (Streets)')
-          return streetsSource
-
-        case 'terrain':
-          // Esri World Terrain - Terrain and topographic map
-          const terrainSource = new XYZ({
-            ...sourceConfig,
-            url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Terrain_Base/MapServer/tile/{z}/{y}/{x}',
-            attributions: [
-              'Tiles &copy; <a href="https://www.arcgis.com/" target="_blank">Esri</a> &mdash; Source: Esri, USGS, NOAA'
-            ]
-          })
-
-          terrainSource.on('tileloaderror', () => {
-            console.warn('Terrain tiles failed to load, falling back to OpenStreetMap')
-            terrainSource.setUrl('https://{a-c}.tile.openstreetmap.org/{z}/{x}/{y}.png')
-          })
-
-          console.log('Using Esri World Terrain')
-          return terrainSource
+          return streetSource
 
         default:
           // Default to satellite
@@ -266,6 +306,11 @@ export function useMap() {
       tipLabel: 'Map Attribution'
     })
 
+    // Create zoom control - REMOVED: Using custom zoom controls instead
+    // const zoomControl = new Zoom({
+    //   className: 'ol-zoom ol-control'
+    // })
+
     // Remove any collapse button and force positioning after map creation
     setTimeout(() => {
       const attributionElement = document.querySelector('.ol-attribution.ol-control.ol-uncollapsible') as HTMLElement
@@ -276,19 +321,48 @@ export function useMap() {
           button.style.display = 'none'
         }
 
-        // Force positioning
+        // Force positioning with better responsive styling
         attributionElement.style.position = 'absolute'
         attributionElement.style.bottom = '8px'
         attributionElement.style.left = '50%'
         attributionElement.style.transform = 'translateX(-50%)'
         attributionElement.style.zIndex = '1000'
+        attributionElement.style.maxWidth = '90vw'
+        attributionElement.style.whiteSpace = 'nowrap'
+        attributionElement.style.overflow = 'hidden'
+        attributionElement.style.textOverflow = 'ellipsis'
+        attributionElement.style.fontSize = '11px'
+        attributionElement.style.padding = '4px 8px'
+        attributionElement.style.borderRadius = '6px'
+        attributionElement.style.backgroundColor = 'rgba(0, 0, 0, 0.7)'
+        attributionElement.style.color = '#ffffff'
 
         // Ensure it's not collapsed
         attributionElement.classList.remove('ol-collapsed')
+
+        // Add responsive behavior for smaller screens
+        const updateAttributionStyle = () => {
+          if (window.innerWidth < 480) {
+            attributionElement.style.maxWidth = '80vw'
+            attributionElement.style.fontSize = '9px'
+            attributionElement.style.padding = '2px 6px'
+          } else if (window.innerWidth < 640) {
+            attributionElement.style.maxWidth = '85vw'
+            attributionElement.style.fontSize = '10px'
+            attributionElement.style.padding = '3px 7px'
+          } else {
+            attributionElement.style.maxWidth = '90vw'
+            attributionElement.style.fontSize = '11px'
+            attributionElement.style.padding = '4px 8px'
+          }
+        }
+
+        updateAttributionStyle()
+        window.addEventListener('resize', updateAttributionStyle)
       }
     }, 100)
 
-    // Create map with custom controls
+    // Create map with custom controls (removed zoom control)
     map.value = new Map({
       target: mapContainer.value,
       layers: [tileLayer, vectorLayer.value],
@@ -337,12 +411,13 @@ export function useMap() {
 
     window.addEventListener('resize', handleResize)
 
-    onUnmounted(() => {
+    // Return cleanup function instead of calling onUnmounted
+    return () => {
       window.removeEventListener('resize', handleResize)
       if (hoverTooltipElement.value && hoverTooltipElement.value.parentNode) {
         hoverTooltipElement.value.parentNode.removeChild(hoverTooltipElement.value)
       }
-    })
+    }
   }
 
   // Update sensor markers

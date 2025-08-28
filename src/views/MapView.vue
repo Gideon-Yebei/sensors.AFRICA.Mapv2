@@ -13,17 +13,8 @@
 
     <!-- Sensor type selector - Bottom Left -->
     <div class="fixed bottom-4 left-4 z-50 animate-in slide-in-from-left duration-300">
-      <div class="bg-card/95 backdrop-blur-md border border-border rounded-lg p-3 shadow-xl">
-        <label class="block text-xs font-medium text-muted-foreground mb-2">Sensor Type</label>
-        <select v-model="selectedSensorType" @change="handleSensorTypeChange"
-          class="w-full bg-background border border-input rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring focus:border-transparent text-foreground transition-colors hover:bg-accent hover:text-accent-foreground">
-          <option value="PM10">PM10 (μg/m³)</option>
-          <option value="PM25">PM2.5 (μg/m³)</option>
-          <option value="Official_AQI_US">AQI US</option>
-          <option value="Temperature">Temperature (°C)</option>
-          <option value="Humidity">Humidity (%)</option>
-        </select>
-      </div>
+      <Dropdown label="Sensor Type" :options="sensorTypeOptions" v-model="selectedSensorType"
+        @update:modelValue="handleSensorTypeChange" :openUpward="true" />
     </div>
 
     <!-- Last update info - Top Center -->
@@ -51,38 +42,8 @@
     <!-- Top Right Controls -->
     <div class="fixed top-4 right-4 z-50 flex flex-col space-y-3">
       <!-- Map Style Selector -->
-      <div class="relative group">
-        <!-- Tooltip -->
-        <div v-if="showStyleTooltip"
-          class="absolute bottom-full right-0 mb-3 px-4 py-2 bg-popover border border-border rounded-lg shadow-xl text-popover-foreground text-sm whitespace-nowrap transition-all duration-200"
-          :class="{ 'opacity-100 translate-y-0': showStyleTooltip, 'opacity-0 translate-y-1': !showStyleTooltip }">
-          Map Style
-          <!-- Arrow -->
-          <div
-            class="absolute top-full right-4 w-0 h-0 border-l-4 border-r-4 border-t-4 border-transparent border-t-popover">
-          </div>
-        </div>
-
-        <!-- Style Selector Button -->
-        <div
-          class="group relative bg-card/95 backdrop-blur-md border border-border rounded-xl shadow-xl p-2 transition-all duration-300 hover:bg-card hover:shadow-2xl hover:scale-105 focus-within:ring-4 focus-within:ring-ring/20">
-          <div class="flex items-center space-x-2">
-            <span class="text-lg transition-all duration-300 group-hover:scale-110">{{ getCurrentStyleIcon() }}</span>
-            <select v-model="selectedMapStyle" @change="handleMapStyleChange" @mouseenter="showStyleTooltip = true"
-              @mouseleave="showStyleTooltip = false"
-              class="bg-transparent text-sm font-medium text-foreground border-none outline-none cursor-pointer hover:text-primary transition-colors focus:text-primary">
-              <option v-for="style in mapStyles" :key="style.value" :value="style.value">
-                {{ style.label }}
-              </option>
-            </select>
-          </div>
-
-          <!-- Subtle glow effect -->
-          <div
-            class="absolute inset-0 rounded-xl bg-gradient-to-r from-primary/10 to-secondary/10 opacity-0 group-hover:opacity-100 transition-opacity duration-300 -z-10 blur-sm">
-          </div>
-        </div>
-      </div>
+      <Dropdown label="Map Style" :options="mapStyleOptions" v-model="selectedMapStyle"
+        @update:modelValue="handleMapStyleChange" />
 
       <!-- Reset View Button -->
       <div class="relative group">
@@ -156,28 +117,48 @@
 
 <script setup lang="ts">
   import { ref, computed, watch } from 'vue'
+  import { onMounted, onUnmounted } from 'vue'
   import { useSensorsStore } from '@/stores/sensors'
   import { useThemeStore } from '@/stores/theme'
   import { sensorsAfricaAPI, RealTimeDataService } from '@/services/api'
   import { useMap } from '@/composables/useMap'
   import type { SensorType } from '@/types/sensor'
+  import type { MapStyle } from '@/composables/useMap'
+  import Dropdown from '@/components/DropDown.vue'
 
   const sensorsStore = useSensorsStore()
   const themeStore = useThemeStore()
 
   // Use the OpenLayers composable
-  const { mapContainer, initializeMap, updateSensorMarkers, fitToView, resetView, switchMapStyle, getMapStyles, currentMapStyle } = useMap()
+  const { mapContainer, initializeMap, updateSensorMarkers, fitToView, resetView, switchMapStyle, currentMapStyle } = useMap()
 
   const loading = ref(false)
   const selectedSensorType = ref<SensorType>('PM10')
-  const showStyleTooltip = ref(false)
   const showThemeTooltip = ref(false)
+
+  // Cleanup functions - store references for proper cleanup
+  const cleanupFunctions = ref<(() => void)[]>([])
+
+  // Map style state - simplified to use the composable's currentMapStyle directly
+  const selectedMapStyle = ref(currentMapStyle.value)
+
+  // Dropdown options
+  const sensorTypeOptions = [
+    { value: 'PM10', label: 'PM10', description: 'μg/m³' },
+    { value: 'PM25', label: 'PM2.5', description: 'μg/m³' },
+    { value: 'Official_AQI_US', label: 'AQI US' },
+    { value: 'Temperature', label: 'Temperature', description: '°C' },
+    { value: 'Humidity', label: 'Humidity', description: '%' }
+  ]
+
+  const mapStyleOptions = [
+    { value: 'street', label: 'Street', description: 'Street map' },
+    { value: 'satellite', label: 'Satellite', description: 'High-resolution satellite' }
+  ]
+
+  // Keep these computed properties for refresh functionality
   const isRefreshing = computed(() => sensorsStore.isRefreshing)
   const lastUpdate = computed(() => sensorsStore.lastUpdate)
-
-  // Map style state
-  const selectedMapStyle = ref(currentMapStyle.value)
-  const mapStyles = ref(getMapStyles())
 
   // Map container classes for theme-aware background
   const mapContainerClasses = computed(() => {
@@ -203,20 +184,18 @@
   })
 
   // Handle sensor type change
-  const handleSensorTypeChange = () => {
-    sensorsStore.setSelectedSensorType(selectedSensorType.value)
-    updateSensorMarkers(selectedSensorType.value)
+  const handleSensorTypeChange = (value: string | number) => {
+    const sensorTypeValue = value as SensorType
+    selectedSensorType.value = sensorTypeValue
+    sensorsStore.setSelectedSensorType(sensorTypeValue)
+    updateSensorMarkers(sensorTypeValue)
   }
 
-  // Handle map style change
-  const handleMapStyleChange = () => {
-    switchMapStyle(selectedMapStyle.value)
-  }
-
-  // Get current style icon
-  const getCurrentStyleIcon = () => {
-    const style = mapStyles.value.find(s => s.value === selectedMapStyle.value)
-    return style?.icon || '🗺️'
+  // Handle map style change - updated for new dropdown component
+  const handleMapStyleChange = (value: string | number) => {
+    const mapStyleValue = value as MapStyle
+    selectedMapStyle.value = mapStyleValue
+    switchMapStyle(mapStyleValue)
   }
 
   // Manual refresh function
@@ -365,8 +344,11 @@
   }
 
   // Watch for sensor type changes
-  watch(selectedSensorType, () => {
-    handleSensorTypeChange()
+  watch(selectedSensorType, (newValue) => {
+    if (newValue) {
+      sensorsStore.setSelectedSensorType(newValue)
+      updateSensorMarkers(newValue)
+    }
   })
 
   // Watch for theme changes
@@ -380,21 +362,34 @@
     selectedMapStyle.value = newStyle
   })
 
-  // Initialize on mount
-  import { onMounted, onUnmounted } from 'vue'
+  // Register cleanup hook at top level - BEFORE any async code
+  onUnmounted(() => {
+    // Run all cleanup functions
+    cleanupFunctions.value.forEach(cleanup => {
+      if (typeof cleanup === 'function') {
+        cleanup()
+      }
+    })
+    cleanupFunctions.value = []
+  })
 
+  // Initialize on mount
   onMounted(async () => {
     themeStore.initializeTheme()
-    initializeMap()
+
+    // Initialize map and store cleanup function
+    const mapCleanup = initializeMap()
+    if (mapCleanup) {
+      cleanupFunctions.value.push(mapCleanup)
+    }
+
     await fetchSensorData()
     fitToView()
 
-    // Setup real-time updates
+    // Setup real-time updates and store cleanup function
     const cleanupRealtime = setupRealTimeUpdates()
-
-    // Cleanup on unmount
-    onUnmounted(() => {
-      if (cleanupRealtime) cleanupRealtime()
-    })
+    if (cleanupRealtime) {
+      cleanupFunctions.value.push(cleanupRealtime)
+    }
   })
 </script>

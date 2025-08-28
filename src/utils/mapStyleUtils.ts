@@ -12,6 +12,7 @@ export class MapStyleUtils {
 
   /**
    * Available map styles with their metadata
+   * Simplified to only two styles: satellite and street (theme-adaptive)
    */
   static readonly MAP_STYLES = [
     {
@@ -22,17 +23,10 @@ export class MapStyleUtils {
       themeCompatible: ['light', 'dark'] as Theme[]
     },
     {
-      value: 'streets' as MapStyle,
-      label: 'Streets',
+      value: 'street' as MapStyle,
+      label: 'Street',
       icon: '🗺️',
-      description: 'Classic street map',
-      themeCompatible: ['light', 'dark'] as Theme[]
-    },
-    {
-      value: 'terrain' as MapStyle,
-      label: 'Terrain',
-      icon: '🌍',
-      description: 'Topographic terrain map',
+      description: 'Street map that adapts to theme',
       themeCompatible: ['light', 'dark'] as Theme[]
     }
   ] as const
@@ -41,7 +35,7 @@ export class MapStyleUtils {
    * Get the default map style
    */
   static getDefaultStyle(): MapStyle {
-    return 'satellite'
+    return 'street'
   }
 
   /**
@@ -98,19 +92,13 @@ export class MapStyleUtils {
 
   /**
    * Get theme-compatible map style
-   * Automatically selects the best map style based on current theme
+   * With simplified system, both styles are compatible with both themes
+   * Street style automatically adapts to theme in the map implementation
    */
   static getThemeCompatibleStyle(currentTheme: Theme, currentStyle: MapStyle): MapStyle {
-    const styleInfo = this.MAP_STYLES.find(s => s.value === currentStyle)
-
-    // If current style is compatible with theme, keep it
-    if (styleInfo && styleInfo.themeCompatible.includes(currentTheme)) {
-      return currentStyle
-    }
-
-    // Otherwise, find the first compatible style
-    const compatibleStyle = this.MAP_STYLES.find(s => s.themeCompatible.includes(currentTheme))
-    return compatibleStyle?.value || this.getDefaultStyle()
+    // Both styles are compatible with both themes
+    // The street style will automatically adapt to the theme in the map implementation
+    return currentStyle
   }
 
   /**
@@ -124,6 +112,14 @@ export class MapStyleUtils {
    * Get all available map styles
    */
   static getAvailableStyles() {
+    return this.MAP_STYLES
+  }
+
+  /**
+   * Get styles compatible with a specific theme
+   * With simplified system, both styles work with both themes
+   */
+  static getStylesForTheme(_theme: Theme) {
     return this.MAP_STYLES
   }
 

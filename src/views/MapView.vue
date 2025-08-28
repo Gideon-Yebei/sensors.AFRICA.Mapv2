@@ -48,8 +48,42 @@
       </div>
     </div>
 
-    <!-- Theme Toggle - Top Right -->
-    <div class="fixed top-4 right-4 z-50 flex items-center space-x-3">
+    <!-- Top Right Controls -->
+    <div class="fixed top-4 right-4 z-50 flex flex-col space-y-3">
+      <!-- Map Style Selector -->
+      <div class="relative group">
+        <!-- Tooltip -->
+        <div v-if="showStyleTooltip"
+          class="absolute bottom-full right-0 mb-3 px-4 py-2 bg-popover border border-border rounded-lg shadow-xl text-popover-foreground text-sm whitespace-nowrap transition-all duration-200"
+          :class="{ 'opacity-100 translate-y-0': showStyleTooltip, 'opacity-0 translate-y-1': !showStyleTooltip }">
+          Map Style
+          <!-- Arrow -->
+          <div
+            class="absolute top-full right-4 w-0 h-0 border-l-4 border-r-4 border-t-4 border-transparent border-t-popover">
+          </div>
+        </div>
+
+        <!-- Style Selector Button -->
+        <div
+          class="group relative bg-card/95 backdrop-blur-md border border-border rounded-xl shadow-xl p-2 transition-all duration-300 hover:bg-card hover:shadow-2xl hover:scale-105 focus-within:ring-4 focus-within:ring-ring/20">
+          <div class="flex items-center space-x-2">
+            <span class="text-lg transition-all duration-300 group-hover:scale-110">{{ getCurrentStyleIcon() }}</span>
+            <select v-model="selectedMapStyle" @change="handleMapStyleChange" @mouseenter="showStyleTooltip = true"
+              @mouseleave="showStyleTooltip = false"
+              class="bg-transparent text-sm font-medium text-foreground border-none outline-none cursor-pointer hover:text-primary transition-colors focus:text-primary">
+              <option v-for="style in mapStyles" :key="style.value" :value="style.value">
+                {{ style.label }}
+              </option>
+            </select>
+          </div>
+
+          <!-- Subtle glow effect -->
+          <div
+            class="absolute inset-0 rounded-xl bg-gradient-to-r from-primary/10 to-secondary/10 opacity-0 group-hover:opacity-100 transition-opacity duration-300 -z-10 blur-sm">
+          </div>
+        </div>
+      </div>
+
       <!-- Reset View Button -->
       <div class="relative group">
         <button @click="resetView"
@@ -64,10 +98,10 @@
       <!-- Theme Toggle Button -->
       <div class="relative group">
         <!-- Tooltip -->
-        <div v-if="showTooltip"
+        <div v-if="showThemeTooltip"
           class="absolute bottom-full right-0 mb-3 px-4 py-2 bg-popover border border-border rounded-lg shadow-xl text-popover-foreground text-sm whitespace-nowrap transition-all duration-200"
-          :class="{ 'opacity-100 translate-y-0': showTooltip, 'opacity-0 translate-y-1': !showTooltip }">
-          {{ tooltipText }}
+          :class="{ 'opacity-100 translate-y-0': showThemeTooltip, 'opacity-0 translate-y-1': !showThemeTooltip }">
+          {{ themeTooltipText }}
           <!-- Arrow -->
           <div
             class="absolute top-full right-4 w-0 h-0 border-l-4 border-r-4 border-t-4 border-transparent border-t-popover">
@@ -75,12 +109,12 @@
         </div>
 
         <!-- Theme Toggle Button -->
-        <button @click="toggleTheme" @mouseenter="showTooltip = true" @mouseleave="showTooltip = false"
+        <button @click="toggleTheme" @mouseenter="showThemeTooltip = true" @mouseleave="showThemeTooltip = false"
           class="group relative flex items-center justify-center w-14 h-14 rounded-xl shadow-xl transition-all duration-300 hover:scale-110 focus:outline-none focus:ring-4 focus:ring-ring/20 active:scale-95"
-          :class="buttonClasses">
+          :class="themeButtonClasses">
           <!-- Icon with smooth transition -->
           <span class="text-2xl transition-all duration-300 group-hover:scale-110 group-active:scale-95">
-            {{ currentIcon }}
+            {{ themeIcon }}
           </span>
 
           <!-- Ripple effect -->
@@ -131,21 +165,33 @@
   const sensorsStore = useSensorsStore()
   const themeStore = useThemeStore()
 
+  // Use the OpenLayers composable
+  const { mapContainer, initializeMap, updateSensorMarkers, fitToView, resetView, switchMapStyle, getMapStyles, currentMapStyle } = useMap()
+
   const loading = ref(false)
   const selectedSensorType = ref<SensorType>('PM10')
-  const showTooltip = ref(false)
+  const showStyleTooltip = ref(false)
+  const showThemeTooltip = ref(false)
   const isRefreshing = computed(() => sensorsStore.isRefreshing)
   const lastUpdate = computed(() => sensorsStore.lastUpdate)
 
-  // Use the OpenLayers composable
-  const { mapContainer, initializeMap, updateSensorMarkers, fitToView, resetView, updateMapTheme } = useMap()
+  // Map style state
+  const selectedMapStyle = ref(currentMapStyle.value)
+  const mapStyles = ref(getMapStyles())
 
-  // Theme-related computed properties
-  const currentIcon = computed(() => themeStore.getThemeIcon(themeStore.theme))
-  const tooltipText = computed(() => themeStore.getThemeTooltip(themeStore.theme))
+  // Map container classes for theme-aware background
+  const mapContainerClasses = computed(() => {
+    return themeStore.appliedTheme === 'dark'
+      ? 'bg-slate-900'
+      : 'bg-slate-100'
+  })
 
-  const buttonClasses = computed(() => {
-    const baseClasses = 'bg-card/95 backdrop-blur-md border border-border hover:bg-card hover:shadow-2xl dark:bg-card/95 dark:border-border dark:hover:bg-card'
+  // Theme toggle computed properties
+  const themeIcon = computed(() => themeStore.getThemeIcon(themeStore.theme))
+  const themeTooltipText = computed(() => themeStore.getThemeTooltip(themeStore.theme))
+
+  const themeButtonClasses = computed(() => {
+    const baseClasses = 'bg-card/95 backdrop-blur-md border border-border hover:bg-card hover:shadow-2xl'
 
     const themeSpecificClasses = {
       light: 'hover:shadow-yellow-500/25',
@@ -156,17 +202,21 @@
     return `${baseClasses} ${themeSpecificClasses[themeStore.theme]}`
   })
 
-  // Map container classes for theme-aware background
-  const mapContainerClasses = computed(() => {
-    return themeStore.appliedTheme === 'dark'
-      ? 'bg-slate-900'
-      : 'bg-slate-100'
-  })
-
   // Handle sensor type change
   const handleSensorTypeChange = () => {
     sensorsStore.setSelectedSensorType(selectedSensorType.value)
     updateSensorMarkers(selectedSensorType.value)
+  }
+
+  // Handle map style change
+  const handleMapStyleChange = () => {
+    switchMapStyle(selectedMapStyle.value)
+  }
+
+  // Get current style icon
+  const getCurrentStyleIcon = () => {
+    const style = mapStyles.value.find(s => s.value === selectedMapStyle.value)
+    return style?.icon || '🗺️'
   }
 
   // Manual refresh function
@@ -185,7 +235,7 @@
     themeStore.cycleTheme()
     // Hide tooltip after toggle
     setTimeout(() => {
-      showTooltip.value = false
+      showThemeTooltip.value = false
     }, 200)
   }
 
@@ -319,10 +369,15 @@
     handleSensorTypeChange()
   })
 
-  // Watch for theme changes and update map tiles
+  // Watch for theme changes
   watch(() => themeStore.appliedTheme, () => {
     console.log('Theme changed to:', themeStore.appliedTheme)
-    updateMapTheme()
+    // Map style is automatically updated by useMap composable watcher
+  })
+
+  // Sync selectedMapStyle with currentMapStyle from composable
+  watch(currentMapStyle, (newStyle) => {
+    selectedMapStyle.value = newStyle
   })
 
   // Initialize on mount
@@ -333,9 +388,6 @@
     initializeMap()
     await fetchSensorData()
     fitToView()
-
-    // Ensure map theme is applied after initialization
-    updateMapTheme()
 
     // Setup real-time updates
     const cleanupRealtime = setupRealTimeUpdates()

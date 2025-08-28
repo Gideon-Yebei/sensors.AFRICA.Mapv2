@@ -5,6 +5,7 @@ import TileLayer from 'ol/layer/Tile'
 import VectorLayer from 'ol/layer/Vector'
 import VectorSource from 'ol/source/Vector'
 import OSM from 'ol/source/OSM'
+import XYZ from 'ol/source/XYZ'
 import { fromLonLat } from 'ol/proj'
 import { Feature } from 'ol'
 import { Point } from 'ol/geom'
@@ -14,8 +15,12 @@ import { Attribution } from 'ol/control'
 import { useSensorsStore } from '@/stores/sensors'
 import { useThemeStore } from '@/stores/theme'
 import { getSensorColor } from '@/utils/config'
+import { MapStyleUtils } from '@/utils/mapStyleUtils'
 import type { SensorPoint } from '@/types/sensor'
 import type { SensorType } from '@/types/sensor'
+
+// Map style types - only keep satellite, streets, and terrain
+export type MapStyle = 'satellite' | 'streets' | 'terrain'
 
 export function useMap() {
   const router = useRouter()
@@ -29,6 +34,9 @@ export function useMap() {
   const hoverTooltipOverlay = ref<Overlay>()
   const hoverTooltipElement = ref<HTMLElement>()
 
+  // Current map style state - load from localStorage or use default
+  const currentMapStyle = ref<MapStyle>(MapStyleUtils.loadMapStyle())
+
   // Map configuration
   const mapConfig = {
     center: [0, 20], // Centered on equator for better global view
@@ -37,50 +45,122 @@ export function useMap() {
     maxZoom: 16,
   }
 
-  // Get theme-aware tile source with fallback
-  const getTileSource = (theme: 'light' | 'dark') => {
+  // MAP STYLE CONFIGURATION
+  // ===========================================
+  // This function provides different map styles for the base layer.
+  // Each style includes its own tile source and attribution.
+  // ===========================================
+  const getTileSource = (style: MapStyle) => {
     const sourceConfig = {
-      crossOrigin: 'anonymous' as const
+      crossOrigin: 'anonymous' as const,
+      attributionsCollapsible: false
     }
 
     try {
-      if (theme === 'dark') {
-        // Use CartoDB Dark Matter tiles (free, no API key required)
-        const darkSource = new OSM({
-          ...sourceConfig,
-          url: 'https://cartodb-basemaps-{a-d}.global.ssl.fastly.net/dark_all/{z}/{x}/{y}.png'
-        })
-        console.log('Selected dark theme tiles:', darkSource.getUrls()?.[0])
+      switch (style) {
+        case 'satellite':
+          // Esri World Imagery - High-quality satellite imagery
+          const satelliteSource = new XYZ({
+            ...sourceConfig,
+            url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+            attributions: [
+              'Tiles &copy; <a href="https://www.arcgis.com/" target="_blank">Esri</a> &mdash; Source: Esri, i-cubed, USDA, USGS, AEX, GeoEye, Getmapping, Aerogrid, IGN, IGP, UPR-EGP, and the GIS User Community'
+            ]
+          })
 
-        // Add error handling for tile loading
-        darkSource.on('tileloaderror', () => {
-          console.warn('Dark tiles failed to load, falling back to default OSM')
-          darkSource.setUrl('https://{a-c}.tile.openstreetmap.org/{z}/{x}/{y}.png')
-        })
+          satelliteSource.on('tileloaderror', () => {
+            console.warn('Satellite tiles failed to load, falling back to OpenStreetMap')
+            satelliteSource.setUrl('https://{a-c}.tile.openstreetmap.org/{z}/{x}/{y}.png')
+          })
 
-        return darkSource
+          console.log('Using Esri World Imagery (Satellite)')
+          return satelliteSource
+
+        case 'streets':
+          // OpenStreetMap - Classic street map style
+          const streetsSource = new OSM({
+            ...sourceConfig,
+            attributions: [
+              '© <a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap</a> contributors'
+            ]
+          })
+
+          console.log('Using OpenStreetMap (Streets)')
+          return streetsSource
+
+        case 'terrain':
+          // Esri World Terrain - Terrain and topographic map
+          const terrainSource = new XYZ({
+            ...sourceConfig,
+            url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Terrain_Base/MapServer/tile/{z}/{y}/{x}',
+            attributions: [
+              'Tiles &copy; <a href="https://www.arcgis.com/" target="_blank">Esri</a> &mdash; Source: Esri, USGS, NOAA'
+            ]
+          })
+
+          terrainSource.on('tileloaderror', () => {
+            console.warn('Terrain tiles failed to load, falling back to OpenStreetMap')
+            terrainSource.setUrl('https://{a-c}.tile.openstreetmap.org/{z}/{x}/{y}.png')
+          })
+
+          console.log('Using Esri World Terrain')
+          return terrainSource
+
+        default:
+          // Default to satellite
+          console.warn(`Unknown map style: ${style}, defaulting to satellite`)
+          return getTileSource('satellite')
       }
-      // Use CartoDB Positron tiles for light theme (clean, modern style)
-      const lightSource = new OSM({
-        ...sourceConfig,
-        url: 'https://cartodb-basemaps-{a-d}.global.ssl.fastly.net/light_all/{z}/{x}/{y}.png'
-      })
-      console.log('Selected light theme tiles:', lightSource.getUrls()?.[0])
-
-      // Add error handling for tile loading
-      lightSource.on('tileloaderror', () => {
-        console.warn('Light tiles failed to load, falling back to default OSM')
-        lightSource.setUrl('https://{a-c}.tile.openstreetmap.org/{z}/{x}/{y}.png')
-      })
-
-      return lightSource
     } catch (error) {
-      console.warn('Failed to load CartoDB tiles, falling back to OpenStreetMap:', error)
-      // Fallback to default OpenStreetMap tiles
+      console.warn(`Failed to load ${style} tiles, falling back to OpenStreetMap:`, error)
       return new OSM({
         crossOrigin: 'anonymous'
       })
     }
+  }
+
+  // Switch map style while preserving map state
+  const switchMapStyle = (newStyle: MapStyle) => {
+    if (!map.value) {
+      console.warn('Map not initialized, cannot switch style')
+      return
+    }
+
+    // Save current map state
+    const view = map.value.getView()
+    const currentCenter = view.getCenter()
+    const currentZoom = view.getZoom()
+
+    // Update the style
+    currentMapStyle.value = newStyle
+
+    // Save to localStorage
+    MapStyleUtils.saveMapStyle(newStyle)
+
+    // Get the tile layer and update its source
+    const layers = map.value.getLayers().getArray()
+    const tileLayer = layers[0] as TileLayer<XYZ>
+
+    if (tileLayer) {
+      const newSource = getTileSource(newStyle)
+      console.log(`Switching to ${newStyle} style, source URL:`, newSource.getUrls()?.[0])
+      tileLayer.setSource(newSource)
+
+      // Restore map state after a short delay to ensure tiles load
+      setTimeout(() => {
+        if (currentCenter && currentZoom) {
+          view.setCenter(currentCenter)
+          view.setZoom(currentZoom)
+        }
+      }, 100)
+    } else {
+      console.warn('Tile layer not found, cannot switch style')
+    }
+  }
+
+  // Get available map styles with their display information
+  const getMapStyles = () => {
+    return MapStyleUtils.getAvailableStyles()
   }
 
   // Create sensor feature
@@ -170,15 +250,13 @@ export function useMap() {
       source: vectorSource.value
     })
 
-    // Create tile layer
+    // Create tile layer with current map style
     const tileLayer = new TileLayer({
-      source: getTileSource(themeStore.appliedTheme)
+      source: getTileSource(currentMapStyle.value)
     })
 
-    // Set attribution on the tile layer source
-    tileLayer.getSource()?.setAttributions([
-      'Map tiles by <a href="https://carto.com/" target="_blank" style="color: #007cba;">CartoDB</a>, Data by <a href="https://openstreetmap.org" target="_blank" style="color: #007cba;">OpenStreetMap</a> contributors'
-    ])
+    // Note: Attribution is already included in the tile source configuration above
+    // No need to set additional attributions here as they're handled by the source
 
     // Create attribution control with forced positioning
     const attributionControl = new Attribution({
@@ -281,22 +359,20 @@ export function useMap() {
     })
   }
 
-  // Update map theme
+  // Update map theme - sync map style with app theme
   const updateMapTheme = () => {
     if (!map.value) {
       console.warn('Map not initialized, cannot update theme')
       return
     }
 
-    const layers = map.value.getLayers().getArray()
-    const tileLayer = layers[0] as TileLayer<OSM>
+    // Get theme-compatible map style
+    const compatibleStyle = MapStyleUtils.getThemeCompatibleStyle(themeStore.appliedTheme, currentMapStyle.value)
 
-    if (tileLayer) {
-      const newSource = getTileSource(themeStore.appliedTheme)
-      console.log('Updating map theme to:', themeStore.appliedTheme, 'with source URL:', newSource.getUrls()?.[0])
-      tileLayer.setSource(newSource)
-    } else {
-      console.warn('Tile layer not found, cannot update theme')
+    // If current style is not compatible with theme, switch to compatible style
+    if (compatibleStyle !== currentMapStyle.value) {
+      console.log(`Switching map style from ${currentMapStyle.value} to ${compatibleStyle} for ${themeStore.appliedTheme} theme`)
+      switchMapStyle(compatibleStyle)
     }
   }
 
@@ -331,6 +407,11 @@ export function useMap() {
     updateSensorMarkers(newType)
   })
 
+  // Watch for theme changes and update map style accordingly
+  watch(() => themeStore.appliedTheme, () => {
+    updateMapTheme()
+  }, { immediate: false })
+
   return {
     mapContainer,
     initializeMap,
@@ -338,6 +419,9 @@ export function useMap() {
     updateMapTheme,
     fitToView,
     resetView,
-    hideHoverTooltip
+    hideHoverTooltip,
+    switchMapStyle,
+    getMapStyles,
+    currentMapStyle
   }
 }

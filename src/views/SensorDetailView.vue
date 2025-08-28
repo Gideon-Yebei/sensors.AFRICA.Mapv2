@@ -192,26 +192,15 @@
               Sensor Charts
             </h2>
             <div class="text-sm text-muted-foreground">
-              Last 24 hours
+              Last 24 hours • {{ chartUrls.length }} chart{{ chartUrls.length !== 1 ? 's' : '' }}
             </div>
           </div>
 
-          <div class="space-y-4">
+          <div class="space-y-6">
             <!-- Dynamic Charts -->
-            <div v-for="chart in chartUrls" :key="chart.panelId"
-              class="bg-card/50 rounded-lg p-4 border border-border/50">
-              <div class="aspect-video w-full relative">
-                <iframe :src="chart.url" class="w-full h-full rounded-md border border-border/50 grafana-iframe"
-                  frameborder="0" :title="`Sensor Chart Panel ${chart.panelId}`" @load="onIframeLoad"
-                  @error="onIframeError"></iframe>
-                <div v-if="iframeLoading"
-                  class="absolute inset-0 flex items-center justify-center bg-card/80 rounded-md">
-                  <div class="flex items-center space-x-2 text-muted-foreground">
-                    <div class="animate-spin rounded-full h-4 w-4 border-b-2 border-primary"></div>
-                    <span class="text-sm">Loading chart...</span>
-                  </div>
-                </div>
-              </div>
+            <div v-for="chart in chartUrls" :key="chart.panelId">
+              <GrafanaChart :chart-url="chart.url" :panel-id="chart.panelId" :sensor-type="sensorType"
+                :sensor-id="sensor.id" />
             </div>
           </div>
         </div>
@@ -254,13 +243,13 @@
   import { useSensorsStore } from '@/stores/sensors'
   import type { SensorPoint } from '@/types/sensor'
   import { panelIDs } from '@/utils/config'
+  import GrafanaChart from '@/components/GrafanaChart.vue'
 
   const route = useRoute()
   const router = useRouter()
   const sensorsStore = useSensorsStore()
 
   const sensor = ref<SensorPoint | null>(null)
-  const iframeLoading = ref(true)
   const isRefreshing = computed(() => sensorsStore.isRefreshing)
 
   const sensorId = computed(() => {
@@ -275,6 +264,13 @@
     )
   })
 
+  // Determine sensor type from available data
+  const sensorType = computed(() => {
+    if (!sensor.value) return 'PM10'
+    const availableTypes: (keyof SensorPoint['data'])[] = ['PM10', 'PM25', 'Official_AQI_US', 'Temperature', 'Humidity', 'Pressure', 'Noise']
+    return availableTypes.find(type => sensor.value!.data[type] !== undefined && sensor.value!.data[type] !== null) as keyof typeof panelIDs || 'PM10'
+  })
+
   // Grafana configuration
   const grafanaUrl = computed(() => {
     const baseUrl = import.meta.env.VITE_APP_GRAFANA_URL
@@ -286,11 +282,8 @@
     if (!grafanaUrl.value || !sensor.value) return []
 
     const sensorId = sensor.value.id
-    // Determine sensor type from available data (excluding 'origin')
-    const availableTypes: (keyof SensorPoint['data'])[] = ['PM10', 'PM25', 'Official_AQI_US', 'Temperature', 'Humidity', 'Pressure', 'Noise']
-    const sensorType = availableTypes.find(type => sensor.value!.data[type] !== undefined && sensor.value!.data[type] !== null) as keyof typeof panelIDs || 'PM10'
-
-    const panels = panelIDs[sensorType] || []
+    const currentSensorType = sensorType.value
+    const panels = panelIDs[currentSensorType] || []
     const now = Date.now()
     const from = now - (24 * 60 * 60 * 1000) // 24 hours ago
     const to = now
@@ -303,10 +296,6 @@
       }))
   })
 
-  // Keep backward compatibility for existing computed properties
-  // const primaryChartUrl = computed(() => chartUrls.value[0]?.url || null)
-  // const secondaryChartUrl = computed(() => chartUrls.value[1]?.url || null)
-
   const goBack = () => {
     router.push('/')
   }
@@ -318,15 +307,6 @@
     if (aqi <= 200) return 'Unhealthy'
     if (aqi <= 300) return 'Very Unhealthy'
     return 'Hazardous'
-  }
-
-  const onIframeLoad = () => {
-    iframeLoading.value = false
-  }
-
-  const onIframeError = () => {
-    iframeLoading.value = false
-    console.warn('Failed to load Grafana chart')
   }
 
   onMounted(() => {
@@ -345,12 +325,6 @@
         if (hasDataChanged) {
           sensor.value = { ...updatedSensor }
           console.log(`Sensor ${sensorId.value} data updated`)
-
-          // Refresh Grafana charts by updating the URLs
-          iframeLoading.value = true
-          setTimeout(() => {
-            iframeLoading.value = false
-          }, 1000)
         }
       }
     }

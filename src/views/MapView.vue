@@ -351,12 +351,6 @@
     }
   })
 
-  // Watch for theme changes
-  watch(() => themeStore.appliedTheme, () => {
-    console.log('Theme changed to:', themeStore.appliedTheme)
-    // Map style is automatically updated by useMap composable watcher
-  })
-
   // Sync selectedMapStyle with currentMapStyle from composable
   watch(currentMapStyle, (newStyle) => {
     selectedMapStyle.value = newStyle

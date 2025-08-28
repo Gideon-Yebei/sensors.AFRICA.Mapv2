@@ -437,17 +437,44 @@ export function useMap() {
   // Update map theme - sync map style with app theme
   const updateMapTheme = () => {
     if (!map.value) {
-      console.warn('Map not initialized, cannot update theme')
+      console.debug('Map not initialized yet, theme update will be applied when map is ready')
       return
     }
 
-    // Get theme-compatible map style
-    const compatibleStyle = MapStyleUtils.getThemeCompatibleStyle(themeStore.appliedTheme, currentMapStyle.value)
+    // Get the tile layer and update its source to match the current theme
+    const layers = map.value.getLayers().getArray()
+    const tileLayer = layers[0] as TileLayer<XYZ>
 
-    // If current style is not compatible with theme, switch to compatible style
-    if (compatibleStyle !== currentMapStyle.value) {
-      console.log(`Switching map style from ${currentMapStyle.value} to ${compatibleStyle} for ${themeStore.appliedTheme} theme`)
-      switchMapStyle(compatibleStyle)
+    if (tileLayer) {
+      // Save current map state
+      const view = map.value.getView()
+      const currentCenter = view.getCenter()
+      const currentZoom = view.getZoom()
+
+      // Create new tile source with current theme
+      const newSource = getTileSource(currentMapStyle.value)
+      const newSourceUrl = newSource.getUrls()?.[0]
+      const currentSourceUrl = tileLayer.getSource()?.getUrls()?.[0]
+
+      // Only update if the source URL has actually changed (prevents unnecessary updates for satellite style)
+      if (newSourceUrl !== currentSourceUrl) {
+        console.log(`Updating map tiles for ${themeStore.appliedTheme} theme, source URL:`, newSourceUrl)
+
+        // Update the source
+        tileLayer.setSource(newSource)
+
+        // Restore map state after a short delay to ensure tiles load
+        setTimeout(() => {
+          if (currentCenter && currentZoom) {
+            view.setCenter(currentCenter)
+            view.setZoom(currentZoom)
+          }
+        }, 100)
+      } else {
+        console.debug(`Map tiles already up-to-date for ${themeStore.appliedTheme} theme`)
+      }
+    } else {
+      console.warn('Tile layer not found, cannot update theme')
     }
   }
 
@@ -470,6 +497,11 @@ export function useMap() {
     fitToView()
   }
 
+  // Refresh map tiles for current theme (useful for manual theme updates)
+  const refreshMapTiles = () => {
+    updateMapTheme()
+  }
+
   // Watch for sensor data changes
   watch(() => sensorsStore.sensors, (newSensors) => {
     if (newSensors.length > 0) {
@@ -484,7 +516,10 @@ export function useMap() {
 
   // Watch for theme changes and update map style accordingly
   watch(() => themeStore.appliedTheme, () => {
-    updateMapTheme()
+    // Only update theme if map is initialized
+    if (map.value) {
+      updateMapTheme()
+    }
   }, { immediate: false })
 
   return {
@@ -492,6 +527,7 @@ export function useMap() {
     initializeMap,
     updateSensorMarkers,
     updateMapTheme,
+    refreshMapTiles,
     fitToView,
     resetView,
     hideHoverTooltip,

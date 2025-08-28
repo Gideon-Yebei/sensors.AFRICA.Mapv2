@@ -45,54 +45,57 @@
       <Dropdown label="Map Style" :options="mapStyleOptions" v-model="selectedMapStyle"
         @update:modelValue="handleMapStyleChange" />
 
-      <!-- Reset View Button -->
-      <div class="relative group">
-        <button @click="resetView"
-          class="group relative flex items-center justify-center w-14 h-14 rounded-xl shadow-xl transition-all duration-300 hover:scale-110 focus:outline-none focus:ring-4 focus:ring-ring/20 active:scale-95"
-          :class="'bg-card/95 backdrop-blur-md border border-border hover:bg-card hover:shadow-2xl'">
-          <span class="text-2xl transition-all duration-300 group-hover:scale-110 group-active:scale-95">
-            🗺️
-          </span>
-        </button>
-      </div>
-
-      <!-- Theme Toggle Button -->
-      <div class="relative group">
-        <!-- Tooltip -->
-        <div v-if="showThemeTooltip"
-          class="absolute bottom-full right-0 mb-3 px-4 py-2 bg-popover border border-border rounded-lg shadow-xl text-popover-foreground text-sm whitespace-nowrap transition-all duration-200"
-          :class="{ 'opacity-100 translate-y-0': showThemeTooltip, 'opacity-0 translate-y-1': !showThemeTooltip }">
-          {{ themeTooltipText }}
-          <!-- Arrow -->
-          <div
-            class="absolute top-full right-4 w-0 h-0 border-l-4 border-r-4 border-t-4 border-transparent border-t-popover">
-          </div>
+      <!-- Reset View and Theme Toggle Buttons Row -->
+      <div class="flex flex-row space-x-3">
+        <!-- Reset View Button -->
+        <div class="relative group">
+          <button @click="resetView"
+            class="group relative flex items-center justify-center w-14 h-14 rounded-xl shadow-xl transition-all duration-300 hover:scale-110 focus:outline-none focus:ring-4 focus:ring-ring/20 active:scale-95"
+            :class="'bg-card/95 backdrop-blur-md border border-border hover:bg-card hover:shadow-2xl'">
+            <span class="text-2xl transition-all duration-300 group-hover:scale-110 group-active:scale-95">
+              🗺️
+            </span>
+          </button>
         </div>
 
         <!-- Theme Toggle Button -->
-        <button @click="toggleTheme" @mouseenter="showThemeTooltip = true" @mouseleave="showThemeTooltip = false"
-          class="group relative flex items-center justify-center w-14 h-14 rounded-xl shadow-xl transition-all duration-300 hover:scale-110 focus:outline-none focus:ring-4 focus:ring-ring/20 active:scale-95"
-          :class="themeButtonClasses">
-          <!-- Icon with smooth transition -->
-          <span class="text-2xl transition-all duration-300 group-hover:scale-110 group-active:scale-95">
-            {{ themeIcon }}
-          </span>
-
-          <!-- Ripple effect -->
-          <div
-            class="absolute inset-0 rounded-xl bg-current opacity-0 group-active:opacity-10 transition-opacity duration-200 animate-ping">
+        <div class="relative group">
+          <!-- Tooltip -->
+          <div v-if="showThemeTooltip"
+            class="absolute bottom-full right-0 mb-3 px-4 py-2 bg-popover border border-border rounded-lg shadow-xl text-popover-foreground text-sm whitespace-nowrap transition-all duration-200"
+            :class="{ 'opacity-100 translate-y-0': showThemeTooltip, 'opacity-0 translate-y-1': !showThemeTooltip }">
+            {{ themeTooltipText }}
+            <!-- Arrow -->
+            <div
+              class="absolute top-full right-4 w-0 h-0 border-l-4 border-r-4 border-t-4 border-transparent border-t-popover">
+            </div>
           </div>
 
-          <!-- Subtle glow effect -->
-          <div
-            class="absolute inset-0 rounded-xl bg-gradient-to-r from-primary/20 to-secondary/20 opacity-0 group-hover:opacity-100 transition-opacity duration-300 -z-10 blur-sm">
-          </div>
-        </button>
+          <!-- Theme Toggle Button -->
+          <button @click="toggleTheme" @mouseenter="showThemeTooltip = true" @mouseleave="showThemeTooltip = false"
+            class="group relative flex items-center justify-center w-14 h-14 rounded-xl shadow-xl transition-all duration-300 hover:scale-110 focus:outline-none focus:ring-4 focus:ring-ring/20 active:scale-95"
+            :class="themeButtonClasses">
+            <!-- Icon with smooth transition -->
+            <span class="text-2xl transition-all duration-300 group-hover:scale-110 group-active:scale-95">
+              {{ themeIcon }}
+            </span>
 
-        <!-- Pulse indicator for system theme -->
-        <div v-if="themeStore.theme === 'system'"
-          class="absolute -top-1 -right-1 w-4 h-4 bg-primary rounded-full animate-pulse">
-          <div class="absolute inset-0 bg-primary rounded-full animate-ping"></div>
+            <!-- Ripple effect -->
+            <div
+              class="absolute inset-0 rounded-xl bg-current opacity-0 group-active:opacity-10 transition-opacity duration-200 animate-ping">
+            </div>
+
+            <!-- Subtle glow effect -->
+            <div
+              class="absolute inset-0 rounded-xl bg-gradient-to-r from-primary/20 to-secondary/20 opacity-0 group-hover:opacity-100 transition-opacity duration-300 -z-10 blur-sm">
+            </div>
+          </button>
+
+          <!-- Pulse indicator for system theme -->
+          <div v-if="themeStore.theme === 'system'"
+            class="absolute -top-1 -right-1 w-4 h-4 bg-primary rounded-full animate-pulse">
+            <div class="absolute inset-0 bg-primary rounded-full animate-ping"></div>
+          </div>
         </div>
       </div>
     </div>
